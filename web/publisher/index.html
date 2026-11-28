@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050505">
+  <title>CleanStream — clean uplink</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100svh; background: #050505; color: #eee; }
+    header { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 22px; background: #080808; border-bottom: 1px solid #222; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; letter-spacing: .04em; }
+    .mark { width: 25px; height: 25px; border-radius: 8px; background: #f5f5f5; color: #000; display: grid; place-items: center; font-weight: 900; }
+    .status { color: #999; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    .dot { width: 8px; height: 8px; background: #777; border-radius: 50%; }
+    .status[data-state="online"] { color: #c6ffdc; } .status[data-state="online"] .dot { background: #2ed47a; box-shadow: 0 0 12px #2ed47a88; }
+    .status[data-state="connecting"] .dot { background: #eab54c; } .status[data-state="error"] .dot { background: #ff626b; }
+    main { width: min(1120px, calc(100% - 32px)); margin: 28px auto; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, .7fr); gap: 22px; }
+    .panel { background: #0c0c0c; border: 1px solid #222; border-radius: 14px; padding: 18px; }
+    h1 { margin: 0 0 7px; font-size: 20px; letter-spacing: -.02em; }
+    .lead { color: #878787; margin: 0 0 18px; font-size: 12px; line-height: 1.6; }
+    .preview { width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: #000; border: 1px solid #252525; display: grid; place-items: center; }
+    video { width: 100%; height: 100%; object-fit: contain; }
+    .preview-hint { color: #666; font-size: 12px; }
+    .field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
+    label { color: #a0a0a0; font-size: 11px; font-weight: 650; }
+    input, select { width: 100%; min-height: 40px; padding: 0 11px; border-radius: 8px; border: 1px solid #333; background: #111; color: #eee; outline: none; font: inherit; font-size: 12px; }
+    input:focus, select:focus { border-color: #777; }
+    button { min-height: 42px; border-radius: 9px; padding: 0 15px; border: 1px solid #333; background: #191919; color: #eee; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+    button:hover { background: #242424; } button:disabled { opacity: .4; cursor: not-allowed; }
+    button.primary { color: #000; background: #f2f2f2; border-color: #f2f2f2; } button.primary:hover { background: #d7d7d7; }
+    .actions { display: flex; gap: 9px; margin-top: 15px; }
+    .muted { color: #777; font-size: 11px; line-height: 1.6; }
+    .note { border-left: 2px solid #555; padding-left: 11px; margin-top: 18px; }
+    .small-title { color: #ddd; font-size: 12px; font-weight: 750; margin: 0 0 10px; }
+    @media (max-width: 760px) { main { grid-template-columns: 1fr; margin: 14px auto; gap: 12px; } header { padding: 0 14px; } .panel { padding: 14px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark">C</span> CLEANSTREAM / PUBLISHER</div>
+    <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="statusText">Ожидание</span></div>
+  </header>
+  <main>
+    <section class="panel">
+      <h1>Чистый исходящий поток</h1>
+      <p class="lead">Захватите фиксированную сцену Clean_Source через OBS Virtual Camera и отправьте её в MediaMTX по WHIP.</p>
+      <div class="preview"><video id="preview" autoplay muted playsinline></video><span id="previewHint" class="preview-hint">Предпросмотр появится после запуска захвата</span></div>
+      <div class="actions">
+        <button id="startBtn" class="primary">Запустить clean uplink</button>
+        <button id="stopBtn" disabled>Остановить</button>
+      </div>
+      <div class="note muted">Эта вкладка выполняет отдельное WebRTC-кодирование изображения виртуальной камеры. Для локального теста это нормально; в промышленной версии OBS отправляет один чистый поток непосредственно на сервер, а сервер формирует обе ветки.</div>
+    </section>
+    <section class="panel">
+      <p class="small-title">Устройства и endpoint</p>
+      <div class="field">
+        <label for="videoDevice">Видеоустройство</label>
+        <select id="videoDevice"><option value="">Системное устройство по умолчанию</option></select>
+      </div>
+      <div class="field">
+        <label for="audioDevice">Аудиоустройство</label>
+        <select id="audioDevice"><option value="">Системный микрофон по умолчанию</option></select>
+      </div>
+      <div class="field">
+        <label for="whipUrl">WHIP URL</label>
+        <input id="whipUrl" spellcheck="false" autocomplete="url">
+      </div>
+      <div class="field">
+        <label for="token">Bearer token (необязательно)</label>
+        <input id="token" type="password" autocomplete="off" placeholder="Только для защищённого endpoint">
+      </div>
+      <button id="refreshBtn">Обновить список устройств</button>
+      <div class="note muted">
+        <b>Windows / VB-CABLE:</b> в OBS установите Monitoring Device = CABLE Input. Для микрофона и нужных аудиоисточников выберите Monitor and Output. Здесь выберите устройство записи CABLE Output.<br><br>
+        <b>Важно:</b> доступ к камере и микрофону браузер разрешает только на localhost или HTTPS. Для удалённого сервера используйте HTTPS.
+      </div>
+    </section>
+  </main>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const preview = $('preview');
+  const previewHint = $('previewHint');
+  const statusEl = $('status');
+  const statusText = $('statusText');
+  const defaultHost = location.hostname || '127.0.0.1';
+  $('whipUrl').value = new URLSearchParams(location.search).get('whip') || `${location.protocol === 'https:' ? 'https:' : 'http:'}//${defaultHost}:8889/clean/whip`;
+
+  let localStream = null;
+  let pc = null;
+  let sessionUrl = null;
+  let currentToken = '';
+
+  function setStatus(state, message) {
+    statusEl.dataset.state = state;
+    statusText.textContent = message;
+  }
+  function authHeaders(extra = {}) {
+    const headers = { ...extra };
+    if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
+    return headers;
+  }
+  function waitForIceGathering(peer, timeoutMs = 3500) {
+    if (peer.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise((resolve) => {
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        peer.removeEventListener('icegatheringstatechange', onChange);
+        resolve();
+      };
+      const onChange = () => { if (peer.iceGatheringState === 'complete') finish(); };
+      const timer = setTimeout(finish, timeoutMs);
+      peer.addEventListener('icegatheringstatechange', onChange);
+    });
+  }
+  async function refreshDevices() {
+    if (!navigator.mediaDevices?.enumerateDevices) throw new Error('Браузер не поддерживает MediaDevices API');
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const fill = (id, kind, emptyLabel) => {
+      const select = $(id);
+      const current = select.value;
+      select.innerHTML = '';
+      const empty = document.createElement('option');
+      empty.value = '';
+      empty.textContent = emptyLabel;
+      select.append(empty);
+      devices.filter((d) => d.kind === kind).forEach((device, index) => {
+        const option = document.createElement('option');
+        option.value = device.deviceId;
+        option.textContent = device.label || `${kind === 'videoinput' ? 'Камера' : 'Аудиоустройство'} ${index + 1}`;
+        select.append(option);
+      });
+      if ([...select.options].some((o) => o.value === current)) select.value = current;
+    };
+    fill('videoDevice', 'videoinput', 'Системное устройство по умолчанию');
+    fill('audioDevice', 'audioinput', 'Системный микрофон по умолчанию');
+  }
+  async function closeSession() {
+    if (sessionUrl) {
+      const url = sessionUrl;
+      sessionUrl = null;
+      try { await fetch(url, { method: 'DELETE', headers: authHeaders(), keepalive: true }); } catch (_) { /* best effort */ }
+    }
+    if (pc) { pc.onconnectionstatechange = null; pc.close(); pc = null; }
+    if (localStream) {
+      localStream.getTracks().forEach((track) => track.stop());
+      localStream = null;
+    }
+    preview.srcObject = null;
+    previewHint.hidden = false;
+  }
+  async function start() {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Нужен современный браузер и защищённый контекст (localhost или HTTPS)');
+    await closeSession();
+    currentToken = $('token').value.trim();
+    const endpoint = $('whipUrl').value.trim();
+    let parsed;
+    try { parsed = new URL(endpoint); } catch (_) { throw new Error('Некорректный WHIP URL'); }
+    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('WHIP URL должен использовать HTTP или HTTPS');
+    $('startBtn').disabled = true;
+    $('stopBtn').disabled = false;
+    setStatus('connecting', 'Запуск захвата');
+
+    const videoId = $('videoDevice').value;
+    const audioId = $('audioDevice').value;
+    const videoConstraints = {
+      width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60, max: 60 },
+      ...(videoId ? { deviceId: { exact: videoId } } : {})
+    };
+    const audioConstraints = {
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 },
+      ...(audioId ? { deviceId: { exact: audioId } } : {})
+    };
+
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: audioConstraints });
+      preview.srcObject = localStream;
+      previewHint.hidden = true;
+      await preview.play().catch(() => {});
+      await refreshDevices().catch(() => {});
+
+      const peer = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+        bundlePolicy: 'max-bundle'
+      });
+      pc = peer;
+      localStream.getTracks().forEach((track) => peer.addTrack(track, localStream));
+      peer.onconnectionstatechange = () => {
+        if (peer !== pc) return;
+        if (peer.connectionState === 'connected') setStatus('online', 'Clean uplink активен');
+        if (peer.connectionState === 'failed') setStatus('error', 'WebRTC соединение потеряно');
+        if (peer.connectionState === 'disconnected') setStatus('connecting', 'Восстановление WebRTC');
+      };
+
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      await waitForIceGathering(peer);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/sdp', 'Accept': 'application/sdp' }),
+        body: peer.localDescription.sdp,
+        cache: 'no-store'
+      });
+      if (!response.ok) {
+        const body = await response.text().catch(() => '');
+        throw new Error(`WHIP HTTP ${response.status}${body ? `: ${body.slice(0, 180)}` : ''}`);
+      }
+      const locationHeader = response.headers.get('Location');
+      if (locationHeader) sessionUrl = new URL(locationHeader, endpoint).toString();
+      const answerSdp = await response.text();
+      if (!answerSdp.trim()) throw new Error('Сервер вернул пустой SDP answer');
+      await peer.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+      setStatus('connecting', 'Ожидание подтверждения WebRTC');
+      $('refreshBtn').disabled = true;
+    } catch (error) {
+      await closeSession();
+      $('startBtn').disabled = false;
+      $('stopBtn').disabled = true;
+      $('refreshBtn').disabled = false;
+      setStatus('error', error.message || 'Ошибка публикации');
+      throw error;
+    }
+  }
+
+  $('refreshBtn').addEventListener('click', async () => {
+    try {
+      // A one-time permission request reveals device labels in Chromium-based browsers.
+      const permissionStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      permissionStream.getTracks().forEach((track) => track.stop());
+      await refreshDevices();
+      setStatus('idle', 'Устройства обновлены');
+    } catch (error) { setStatus('error', error.message || 'Не удалось получить устройства'); }
+  });
+  $('startBtn').addEventListener('click', () => start().catch(() => {}));
+  $('stopBtn').addEventListener('click', async () => {
+    await closeSession();
+    $('startBtn').disabled = false;
+    $('stopBtn').disabled = true;
+    $('refreshBtn').disabled = false;
+    setStatus('idle', 'Остановлено');
+  });
+  window.addEventListener('beforeunload', () => {
+    if (sessionUrl) fetch(sessionUrl, { method: 'DELETE', headers: authHeaders(), keepalive: true }).catch(() => {});
+    if (pc) pc.close();
+    if (localStream) localStream.getTracks().forEach((track) => track.stop());
+  });
+})();
+</script>
+</body>
+</html>

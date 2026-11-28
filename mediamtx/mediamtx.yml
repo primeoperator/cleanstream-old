@@ -1,0 +1,31 @@
+logLevel: info
+logDestinations: [stdout]
+
+rtsp: true
+rtspAddress: :8554
+
+rtmp: true
+rtmpAddress: :1935
+
+srt: true
+srtAddress: :8890
+
+webrtc: true
+webrtcAddress: :8889
+webrtcEncryption: false
+webrtcAllowOrigins:
+  - http://127.0.0.1:8080
+  - http://localhost:8080
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: ""
+# Local-only Docker test. Replace with the public IP/DNS name in a remote deployment.
+webrtcIPsFromInterfaces: false
+webrtcAdditionalHosts:
+  - 127.0.0.1
+webrtcICEServers2:
+  - url: stun:stun.l.google.com:19302
+
+# This config is intentionally local-only. docker-compose binds all ports to 127.0.0.1.
+# Add per-stream publisher/read authentication before exposing any port publicly.
+paths:
+  all_others: {}

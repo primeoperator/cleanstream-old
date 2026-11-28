@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CleanStream — OBS sponsor overlay</title>
+  <style>
+    :root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent !important; }
+    body { position: relative; }
+    .slot { position: absolute; right: 54px; bottom: 52px; width: min(560px, calc(100vw - 48px)); height: 132px; display: flex; justify-content: flex-end; align-items: flex-end; }
+    .banner { width: 100%; height: 100%; display: grid; grid-template-columns: 7px 1fr auto; align-items: center; gap: 18px; padding: 18px 22px 18px 0; border: 1px solid #ffffff2a; border-radius: 15px; background: linear-gradient(110deg, #101218f2, #171b24ec 72%, #222b38ed); box-shadow: 0 15px 44px #0008; color: #fff; opacity: 0; transform: translateY(12px) scale(.985); transition: opacity .55s ease, transform .55s cubic-bezier(.2,.8,.2,1); overflow: hidden; }
+    .banner.visible { opacity: 1; transform: translateY(0) scale(1); }
+    .accent { align-self: stretch; width: 7px; border-radius: 0 5px 5px 0; background: var(--accent, #8b5cf6); box-shadow: 0 0 24px color-mix(in srgb, var(--accent, #8b5cf6) 65%, transparent); }
+    .copy { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .eyebrow { font-size: 9px; font-weight: 850; letter-spacing: .2em; color: #b7c0cc; text-transform: uppercase; }
+    .brand { font-size: 25px; line-height: 1.05; font-weight: 950; letter-spacing: .035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .claim { font-size: 12px; color: #c5cbd4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cta { align-self: center; justify-self: end; padding: 10px 13px; border: 1px solid #ffffff44; border-radius: 8px; background: #ffffff10; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; }
+    .counter { position: absolute; right: 10px; bottom: -19px; color: #ffffff75; font-size: 8px; letter-spacing: .14em; }
+    @media (max-width: 700px) {
+      .slot { right: 18px; bottom: 18px; width: min(430px, calc(100vw - 36px)); height: 100px; }
+      .banner { gap: 12px; padding-right: 13px; border-radius: 11px; }
+      .brand { font-size: 19px; }
+      .claim { font-size: 10px; }
+      .cta { padding: 8px 9px; font-size: 8px; }
+      .eyebrow { font-size: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .banner { transition: none; } }
+  </style>
+</head>
+<body>
+  <div class="slot" aria-live="polite">
+    <div id="banner" class="banner" role="img" aria-label="Рекламный партнёр трансляции">
+      <div class="accent"></div>
+      <div class="copy">
+        <div id="eyebrow" class="eyebrow">ПАРТНЁР ЭФИРА</div>
+        <div id="brand" class="brand">NORTHBYTE</div>
+        <div id="claim" class="claim">Технологии для тех, кто играет на результат</div>
+      </div>
+      <div id="cta" class="cta">NORTHBYTE.RU</div>
+    </div>
+    <div id="counter" class="counter">01 / 03</div>
+  </div>
+<script>
+(() => {
+  'use strict';
+  // Демонстрационные кампании. Замените названия, тексты, CTA и цвета на согласованные материалы спонсоров.
+  const campaigns = [
+    { eyebrow: 'ТЕХНИЧЕСКИЙ ПАРТНЁР', brand: 'NORTHBYTE', claim: 'Технологии для тех, кто играет на результат', cta: 'NORTHBYTE.RU', accent: '#8b5cf6' },
+    { eyebrow: 'ПАРТНЁР ТРАНСЛЯЦИИ', brand: 'PIXELFORGE', claim: 'Создавай. Играй. Побеждай.', cta: 'PIXELFORGE.GG', accent: '#28c6b7' },
+    { eyebrow: 'ОФИЦИАЛЬНЫЙ ПАРТНЁР', brand: 'AURORA ENERGY', claim: 'Энергия длинной игровой сессии', cta: 'AURORA-ENERGY.COM', accent: '#f0a94b' }
+  ];
+  const durationMs = 12000;
+  const banner = document.getElementById('banner');
+  let current = 0;
+  let rotationTimer = null;
+
+  function render(index) {
+    const item = campaigns[index];
+    banner.classList.remove('visible');
+    window.setTimeout(() => {
+      document.getElementById('eyebrow').textContent = item.eyebrow;
+      document.getElementById('brand').textContent = item.brand;
+      document.getElementById('claim').textContent = item.claim;
+      document.getElementById('cta').textContent = item.cta;
+      document.querySelector('.accent').style.setProperty('--accent', item.accent);
+      document.getElementById('counter').textContent = `${String(index + 1).padStart(2, '0')} / ${String(campaigns.length).padStart(2, '0')}`;
+      banner.style.setProperty('--accent', item.accent);
+      banner.classList.add('visible');
+    }, 350);
+  }
+  function next() {
+    current = (current + 1) % campaigns.length;
+    render(current);
+  }
+  render(current);
+  rotationTimer = window.setInterval(next, durationMs);
+  window.addEventListener('pagehide', () => { if (rotationTimer) window.clearInterval(rotationTimer); });
+})();
+</script>
+</body>
+</html>

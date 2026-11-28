@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>CleanStream — чистый эфир</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; min-height: 100%; margin: 0; background: #000; color: #f5f5f5; }
+    body { min-height: 100svh; display: flex; flex-direction: column; }
+    .topbar { height: 58px; flex: 0 0 58px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 max(18px, env(safe-area-inset-left)); border-bottom: 1px solid #1b1b1b; background: #050505; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 750; letter-spacing: .02em; }
+    .brand-mark { width: 25px; height: 25px; border-radius: 8px; display: grid; place-items: center; background: #fff; color: #000; font-size: 14px; font-weight: 900; }
+    .brand small { color: #777; font-size: 10px; font-weight: 700; letter-spacing: .14em; margin-left: 2px; }
+    .status { display: inline-flex; align-items: center; gap: 8px; color: #a7a7a7; font-size: 12px; white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #666; box-shadow: 0 0 0 3px #ffffff0b; }
+    .status[data-state="online"] { color: #d7ffe5; }
+    .status[data-state="online"] .dot { background: #32d583; box-shadow: 0 0 12px #32d58388; }
+    .status[data-state="connecting"] .dot { background: #f5b942; }
+    .status[data-state="error"] .dot { background: #ff5f68; }
+    main { flex: 1; width: min(100%, 1500px); margin: 0 auto; display: flex; flex-direction: column; padding: clamp(12px, 2.4vw, 28px); gap: 14px; }
+    .watch-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 14px; align-items: stretch; min-width: 0; }
+    .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100svh - 190px); min-width: 0; background: #000; border: 1px solid #1c1c1c; border-radius: 14px; overflow: hidden; display: grid; place-items: center; }
+    video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+    .chat-panel { min-width: 0; min-height: 300px; height: 100%; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #252525; border-radius: 14px; background: #0b0b0b; }
+    .chat-heading { min-height: 43px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border-bottom: 1px solid #252525; color: #ddd; font-size: 12px; font-weight: 700; }
+    .chat-heading span:last-child { color: #777; font-size: 10px; font-weight: 500; }
+    .chat-frame-wrap { position: relative; flex: 1; min-height: 300px; background: #0e0e0e; }
+    .chat-frame { display: block; width: 100%; height: 100%; min-height: 300px; border: 0; background: #0e0e0e; }
+    .chat-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 20px; text-align: center; color: #888; font-size: 12px; line-height: 1.5; }
+    .chat-empty[hidden] { display: none; }
+    .chat-empty strong { color: #ddd; font-size: 13px; }
+    .chat-empty a { color: #c9a7ff; text-decoration: none; }
+    .chat-empty a:hover { text-decoration: underline; }
+    .chat-actions { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-top: 1px solid #252525; }
+    .chat-actions button { min-height: 32px; padding: 0 10px; font-size: 11px; }
+    .chat-actions small { color: #777; font-size: 10px; line-height: 1.3; }
+    .fields.chat-fields { grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr); }
+    .offline { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; pointer-events: none; text-align: center; padding: 20px; background: radial-gradient(ellipse at center, #101010 0, #000 62%); }
+    .offline[hidden] { display: none; }
+    .offline-icon { width: 54px; height: 54px; display: grid; place-items: center; border: 1px solid #303030; border-radius: 18px; color: #888; font-size: 23px; }
+    .offline strong { font-size: clamp(15px, 2vw, 20px); letter-spacing: .03em; }
+    .offline span { color: #777; font-size: 13px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+    button { border: 1px solid #333; background: #151515; color: #f5f5f5; min-height: 42px; padding: 0 15px; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; transition: background .15s, border-color .15s; }
+    button:hover { background: #202020; border-color: #555; }
+    button:disabled { opacity: .42; cursor: not-allowed; }
+    button.primary { color: #000; background: #f2f2f2; border-color: #f2f2f2; }
+    button.primary:hover { background: #d8d8d8; }
+    .spacer { flex: 1; }
+    .settings { border: 1px solid #202020; border-radius: 12px; padding: 12px; background: #070707; }
+    .settings summary { color: #a5a5a5; font-size: 12px; cursor: pointer; user-select: none; }
+    .fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(180px, 1fr); gap: 10px; margin-top: 12px; }
+    label { display: flex; flex-direction: column; gap: 6px; color: #888; font-size: 11px; }
+    input { width: 100%; height: 39px; border: 1px solid #2b2b2b; border-radius: 8px; padding: 0 11px; background: #101010; color: #eee; font: inherit; font-size: 12px; outline: none; }
+    input:focus { border-color: #777; }
+    .hint { margin: 10px 0 0; color: #656565; font-size: 11px; line-height: 1.5; }
+    .foot { color: #575757; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; padding-bottom: env(safe-area-inset-bottom); }
+    .foot b { color: #858585; font-weight: 600; }
+    @media (max-width: 900px) {
+      .watch-layout { grid-template-columns: minmax(0, 1fr); }
+      .chat-panel { height: 520px; min-height: 420px; }
+      .chat-frame-wrap, .chat-frame { min-height: 360px; }
+    }
+    @media (max-width: 640px) {
+      .topbar { height: 52px; flex-basis: 52px; padding-inline: 14px; }
+      main { padding: 10px; gap: 10px; }
+      .stage { border-radius: 8px; aspect-ratio: 16 / 9; max-height: none; }
+      .chat-panel { height: 500px; min-height: 400px; border-radius: 8px; }
+      .chat-frame-wrap, .chat-frame { min-height: 340px; }
+      .chat-actions { align-items: flex-start; flex-direction: column; }
+      .controls { gap: 7px; }
+      button { min-height: 40px; padding: 0 11px; font-size: 12px; }
+      .spacer { display: none; }
+      .fields { grid-template-columns: 1fr; }
+      .status { font-size: 11px; }
+      .foot { padding: 0 2px 6px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">C</span><span>CLEANSTREAM <small>LIVE</small></span></div>
+    <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="statusText">Ожидание подключения</span></div>
+  </header>
+  <main>
+    <section class="watch-layout" aria-label="Трансляция и чат">
+      <section class="stage" id="stage" aria-label="Видеоплеер CleanStream">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="offline" id="offline">
+          <div class="offline-icon">▶</div>
+          <strong>ЧИСТЫЙ ЭФИР</strong>
+          <span id="offlineText">Подключитесь к трансляции, чтобы начать просмотр</span>
+        </div>
+      </section>
+      <aside class="chat-panel" aria-label="Общий чат Twitch">
+        <div class="chat-heading"><span>LIVE CHAT</span><span id="chatChannelLabel">Канал не задан</span></div>
+        <div class="chat-frame-wrap">
+          <iframe id="twitchChat" class="chat-frame" title="Общий чат Twitch" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-write; fullscreen" hidden></iframe>
+          <div class="chat-empty" id="chatEmpty">
+            <strong>Чат Twitch ещё не настроен</strong>
+            <span>Укажите канал в параметрах ниже. Чат подключается отдельно и не влияет на воспроизведение чистого видео.</span>
+          </div>
+        </div>
+        <div class="chat-actions"><button id="openTwitchChatBtn" disabled>Открыть чат в Twitch</button><small id="chatStatus" aria-live="polite">Ожидание настройки канала</small></div>
+      </aside>
+    </section>
+    <div class="controls">
+      <button id="connectBtn" class="primary">Подключиться</button>
+      <button id="disconnectBtn" disabled>Отключиться</button>
+      <button id="soundBtn" disabled>Включить звук</button>
+      <span class="spacer"></span>
+      <span id="stats" class="status">—</span>
+      <button id="fullscreenBtn">На весь экран</button>
+    </div>
+    <details class="settings">
+      <summary>Параметры подключения</summary>
+      <div class="fields">
+        <label>WHEP URL
+          <input id="whepUrl" autocomplete="url" spellcheck="false">
+        </label>
+        <label>Bearer token (необязательно)
+          <input id="token" type="password" autocomplete="off" placeholder="Только для защищённого endpoint">
+        </label>
+      </div>
+      <p class="hint">Локальный адрес по умолчанию: http://127.0.0.1:8889/clean/whep. Для удалённого сервера используйте HTTPS и публичный адрес MediaMTX.</p>
+      <div class="fields chat-fields">
+        <label>Имя Twitch-канала
+          <input id="twitchChannel" autocomplete="off" spellcheck="false" placeholder="например, twitchdev">
+        </label>
+        <label>Дополнительные parent-домены (через запятую, необязательно)
+          <input id="twitchParents" autocomplete="off" spellcheck="false" placeholder="www.example.com, embed.example.com">
+        </label>
+      </div>
+      <div class="controls" style="margin-top:10px"><button id="saveChatBtn" class="primary">Подключить / обновить чат</button><button id="disableChatBtn">Отключить чат</button></div>
+      <p class="hint">Основной parent берётся автоматически из текущего домена страницы. Дополнительные домены нужны, если CleanStream доступен на нескольких хостах или сама страница встроена в другой сайт. Для публичного Twitch Embed используйте HTTPS; localhost подходит для локальной разработки.</p>
+    </details>
+    <div class="foot"><span>Низкая задержка · WebRTC / WHEP</span><span><b>CleanStream</b> · MVP player</span></div>
+  </main>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const video = $('video');
+  const statusEl = $('status');
+  const statusText = $('statusText');
+  const offline = $('offline');
+  const offlineText = $('offlineText');
+  const connectBtn = $('connectBtn');
+  const disconnectBtn = $('disconnectBtn');
+  const soundBtn = $('soundBtn');
+  const statsEl = $('stats');
+  const params = new URLSearchParams(location.search);
+  const defaultHost = location.hostname || '127.0.0.1';
+  $('whepUrl').value = params.get('whep') || `${location.protocol === 'https:' ? 'https:' : 'http:'}//${defaultHost}:8889/clean/whep`;
+  $('token').value = '';
+  const savedChat = (() => { try { return JSON.parse(localStorage.getItem('cleanstream.twitchChat') || '{}'); } catch (_) { return {}; } })();
+  $('twitchChannel').value = params.get('channel') || savedChat.channel || '';
+  $('twitchParents').value = savedChat.parents || '';
+
+  let pc = null;
+  let sessionUrl = null;
+  let currentToken = '';
+  let retryTimer = null;
+  let statsTimer = null;
+  let retryCount = 0;
+  let intentionalStop = false;
+  let remoteStream = new MediaStream();
+
+  function setStatus(state, message) {
+    statusEl.dataset.state = state;
+    statusText.textContent = message;
+  }
+  function configureTwitchChat() {
+    const channel = $('twitchChannel').value.trim().replace(/^@/, '').toLowerCase();
+    const channelPattern = /^[a-z0-9_]{1,25}$/;
+    if (!channelPattern.test(channel)) {
+      setChatMessage('Введите корректное имя Twitch-канала (латиница, цифры и _).');
+      return;
+    }
+    const hostname = location.hostname;
+    if (!hostname || location.protocol === 'file:') {
+      setChatMessage('Откройте Player через HTTP(S)-сервер, а не как локальный file:// файл.');
+      return;
+    }
+    const extras = $('twitchParents').value.split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
+    const parents = [...new Set([hostname, ...extras])];
+    const src = new URL(`https://www.twitch.tv/embed/${encodeURIComponent(channel)}/chat`);
+    parents.forEach((parent) => src.searchParams.append('parent', parent));
+    src.searchParams.set('darkpopout', '');
+    const frame = $('twitchChat');
+    $('chatEmpty').hidden = true;
+    frame.hidden = false;
+    frame.src = src.toString();
+    $('chatChannelLabel').textContent = `#${channel}`;
+    $('openTwitchChatBtn').disabled = false;
+    $('openTwitchChatBtn').dataset.url = `https://www.twitch.tv/${encodeURIComponent(channel)}`;
+    setChatMessage(`Чат канала #${channel} загружается · parent: ${parents.join(', ')}`);
+    try { localStorage.setItem('cleanstream.twitchChat', JSON.stringify({ channel, parents: $('twitchParents').value })); } catch (_) { /* storage may be unavailable */ }
+  }
+  function setChatMessage(message) { $('chatStatus').textContent = message; }
+  function disableTwitchChat() {
+    const frame = $('twitchChat');
+    frame.src = 'about:blank';
+    frame.hidden = true;
+    $('chatEmpty').hidden = false;
+    $('chatChannelLabel').textContent = 'Канал не задан';
+    $('openTwitchChatBtn').disabled = true;
+    $('openTwitchChatBtn').dataset.url = '';
+    setChatMessage('Чат отключён. Видеоплеер продолжает работать независимо.');
+    try { localStorage.removeItem('cleanstream.twitchChat'); } catch (_) { /* storage may be unavailable */ }
+  }
+  function authHeaders(extra = {}) {
+    const headers = { ...extra };
+    if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
+    return headers;
+  }
+  function waitForIceGathering(peer, timeoutMs = 3500) {
+    if (peer.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise((resolve) => {
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        peer.removeEventListener('icegatheringstatechange', onChange);
+        resolve();
+      };
+      const onChange = () => { if (peer.iceGatheringState === 'complete') finish(); };
+      const timer = setTimeout(finish, timeoutMs);
+      peer.addEventListener('icegatheringstatechange', onChange);
+    });
+  }
+  async function deleteSession() {
+    if (!sessionUrl) return;
+    const url = sessionUrl;
+    sessionUrl = null;
+    try { await fetch(url, { method: 'DELETE', headers: authHeaders(), keepalive: true }); } catch (_) { /* best effort cleanup */ }
+  }
+  async function closePeer() {
+    if (retryTimer) clearTimeout(retryTimer);
+    if (statsTimer) clearInterval(statsTimer);
+    retryTimer = null;
+    statsTimer = null;
+    await deleteSession();
+    if (pc) {
+      pc.ontrack = null;
+      pc.onconnectionstatechange = null;
+      pc.oniceconnectionstatechange = null;
+      pc.close();
+      pc = null;
+    }
+    remoteStream = new MediaStream();
+    video.srcObject = null;
+  }
+  function scheduleReconnect() {
+    if (intentionalStop || retryTimer) return;
+    const delay = Math.min(15000, 1500 * Math.pow(2, Math.min(retryCount, 3)));
+    retryCount += 1;
+    setStatus('connecting', `Переподключение через ${Math.ceil(delay / 1000)} с`);
+    offline.hidden = false;
+    offlineText.textContent = 'Соединение потеряно. Выполняется повторное подключение.';
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      connect(true).catch((err) => setStatus('error', err.message || 'Ошибка подключения'));
+    }, delay);
+  }
+  async function connect(isRetry = false) {
+    if (pc) await closePeer();
+    intentionalStop = false;
+    currentToken = $('token').value.trim();
+    const endpoint = $('whepUrl').value.trim();
+    if (!endpoint) throw new Error('Укажите WHEP URL');
+    let parsed;
+    try { parsed = new URL(endpoint); } catch (_) { throw new Error('Некорректный WHEP URL'); }
+    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('WHEP URL должен использовать HTTP или HTTPS');
+
+    connectBtn.disabled = true;
+    disconnectBtn.disabled = false;
+    soundBtn.disabled = true;
+    offline.hidden = false;
+    offlineText.textContent = 'Согласование WebRTC-соединения…';
+    setStatus('connecting', 'Подключение');
+    statsEl.textContent = '—';
+
+    const peer = new RTCPeerConnection({
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+      bundlePolicy: 'max-bundle'
+    });
+    pc = peer;
+    remoteStream = new MediaStream();
+    video.srcObject = remoteStream;
+    video.muted = true;
+
+    peer.addTransceiver('video', { direction: 'recvonly' });
+    peer.addTransceiver('audio', { direction: 'recvonly' });
+    peer.ontrack = (event) => {
+      if (event.streams && event.streams[0]) {
+        for (const track of event.streams[0].getTracks()) {
+          if (!remoteStream.getTracks().some((t) => t.id === track.id)) remoteStream.addTrack(track);
+        }
+      } else if (!remoteStream.getTracks().some((t) => t.id === event.track.id)) {
+        remoteStream.addTrack(event.track);
+      }
+      offline.hidden = false;
+      video.play().then(() => {
+        offline.hidden = true;
+        soundBtn.disabled = false;
+      }).catch(() => {
+        offline.hidden = true;
+        soundBtn.disabled = false;
+      });
+    };
+    peer.onconnectionstatechange = () => {
+      if (peer !== pc) return;
+      if (peer.connectionState === 'connected') {
+        retryCount = 0;
+        setStatus('online', 'В эфире');
+        offline.hidden = remoteStream.getTracks().length > 0;
+      } else if (peer.connectionState === 'failed') {
+        setStatus('error', 'Соединение не установлено');
+        scheduleReconnect();
+      } else if (peer.connectionState === 'disconnected') {
+        setStatus('connecting', 'Восстановление соединения');
+        scheduleReconnect();
+      }
+    };
+    peer.oniceconnectionstatechange = () => {
+      if (peer !== pc) return;
+      if (peer.iceConnectionState === 'failed') scheduleReconnect();
+    };
+
+    try {
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      await waitForIceGathering(peer);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/sdp', 'Accept': 'application/sdp' }),
+        body: peer.localDescription.sdp,
+        cache: 'no-store'
+      });
+      if (!response.ok) {
+        const body = await response.text().catch(() => '');
+        throw new Error(`WHEP HTTP ${response.status}${body ? `: ${body.slice(0, 180)}` : ''}`);
+      }
+      const locationHeader = response.headers.get('Location');
+      if (locationHeader) sessionUrl = new URL(locationHeader, endpoint).toString();
+      const answerSdp = await response.text();
+      if (!answerSdp.trim()) throw new Error('Сервер вернул пустой SDP answer');
+      await peer.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+      connectBtn.disabled = false;
+      if (isRetry) setStatus('connecting', 'Ожидание видеоданных');
+      statsTimer = setInterval(updateStats, 2500);
+    } catch (error) {
+      connectBtn.disabled = false;
+      disconnectBtn.disabled = true;
+      await closePeer();
+      setStatus('error', error.message || 'Ошибка подключения');
+      offline.hidden = false;
+      offlineText.textContent = 'Не удалось подключиться. Проверьте endpoint, сервер и ICE-порты.';
+      throw error;
+    }
+  }
+  async function updateStats() {
+    if (!pc || pc.connectionState !== 'connected') return;
+    try {
+      const reports = await pc.getStats();
+      let inbound = null;
+      reports.forEach((r) => {
+        if (r.type === 'inbound-rtp' && (r.kind === 'video' || r.mediaType === 'video')) inbound = r;
+      });
+      if (inbound) {
+        const fps = Number.isFinite(inbound.framesPerSecond) ? `${Math.round(inbound.framesPerSecond)} fps` : 'WebRTC';
+        const kbps = Number.isFinite(inbound.bytesReceived) ? `${Math.round(inbound.bytesReceived / 1024)} KB received` : '';
+        statsEl.textContent = [fps, kbps].filter(Boolean).join(' · ');
+      }
+    } catch (_) { /* stats are optional */ }
+  }
+
+  connectBtn.addEventListener('click', () => connect(false).catch(() => {}));
+  $('saveChatBtn').addEventListener('click', configureTwitchChat);
+  $('disableChatBtn').addEventListener('click', disableTwitchChat);
+  $('openTwitchChatBtn').addEventListener('click', () => {
+    const url = $('openTwitchChatBtn').dataset.url;
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+  });
+  $('twitchChannel').addEventListener('keydown', (event) => { if (event.key === 'Enter') configureTwitchChat(); });
+  $('twitchChat').addEventListener('load', () => {
+    if (!$('twitchChat').hidden && $('twitchChannel').value.trim()) setChatMessage('Iframe загружен. Проверьте вход в Twitch и отправку сообщений в тестовом чате.');
+  });
+  disconnectBtn.addEventListener('click', async () => {
+    intentionalStop = true;
+    await closePeer();
+    connectBtn.disabled = false;
+    disconnectBtn.disabled = true;
+    soundBtn.disabled = true;
+    offline.hidden = false;
+    offlineText.textContent = 'Вы отключились от трансляции';
+    statsEl.textContent = '—';
+    setStatus('idle', 'Отключено');
+  });
+  soundBtn.addEventListener('click', async () => {
+    video.muted = !video.muted;
+    if (!video.muted) await video.play().catch(() => {});
+    soundBtn.textContent = video.muted ? 'Включить звук' : 'Выключить звук';
+  });
+  $('fullscreenBtn').addEventListener('click', async () => {
+    const target = $('stage');
+    try {
+      if (!document.fullscreenElement) await target.requestFullscreen();
+      else await document.exitFullscreen();
+    } catch (_) { setStatus('error', 'Полноэкранный режим недоступен'); }
+  });
+  if ($('twitchChannel').value.trim()) configureTwitchChat();
+  document.addEventListener('fullscreenchange', () => {
+    $('fullscreenBtn').textContent = document.fullscreenElement ? 'Выйти из полноэкранного' : 'На весь экран';
+  });
+  window.addEventListener('beforeunload', () => {
+    if (sessionUrl) fetch(sessionUrl, { method: 'DELETE', headers: authHeaders(), keepalive: true }).catch(() => {});
+    if (pc) pc.close();
+  });
+})();
+</script>
+</body>
+</html>
