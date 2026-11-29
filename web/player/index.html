@@ -59,6 +59,22 @@
     .hint { margin: 10px 0 0; color: #656565; font-size: 11px; line-height: 1.5; }
     .foot { color: #575757; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; padding-bottom: env(safe-area-inset-bottom); }
     .foot b { color: #858585; font-weight: 600; }
+    .account-area { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-width: 0; }
+    .account-email { max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: #aaa; font-size: 11px; }
+    .account-toggle { min-height: 34px; padding: 0 11px; font-size: 11px; }
+    .auth-panel { border: 1px solid #252525; border-radius: 12px; padding: 14px; background: #080808; }
+    .auth-panel[hidden] { display: none; }
+    .auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .auth-title { color: #eee; font-size: 13px; font-weight: 700; }
+    .auth-tabs { display: flex; gap: 7px; }
+    .auth-tabs button { min-height: 32px; padding: 0 11px; font-size: 11px; }
+    .auth-tabs button[aria-pressed="true"] { background: #eee; color: #000; border-color: #eee; }
+    .auth-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .auth-message { min-height: 18px; margin: 10px 0 0; color: #999; font-size: 11px; line-height: 1.5; }
+    .auth-message[data-kind="success"] { color: #9de7b7; }
+    .auth-message[data-kind="error"] { color: #ff858b; }
+    .auth-actions { display: flex; align-items: center; gap: 9px; margin-top: 11px; }
+    .auth-note { color: #666; font-size: 10px; line-height: 1.45; }
     @media (max-width: 900px) {
       .watch-layout { grid-template-columns: minmax(0, 1fr); }
       .chat-panel { height: 520px; min-height: 420px; }
@@ -77,15 +93,47 @@
       .fields { grid-template-columns: 1fr; }
       .status { font-size: 11px; }
       .foot { padding: 0 2px 6px; }
+      .account-email { max-width: 110px; }
+      .auth-fields { grid-template-columns: 1fr; }
+      .auth-top { align-items: flex-start; flex-direction: column; }
     }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-mark">C</span><span>CLEANSTREAM <small>LIVE</small></span></div>
-    <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="statusText">Ожидание подключения</span></div>
+    <div class="account-area">
+      <span class="account-email" id="accountEmail" hidden></span>
+      <button class="account-toggle" id="accountToggle" type="button">Аккаунт</button>
+      <button class="account-toggle" id="logoutBtn" type="button" hidden>Выйти</button>
+      <div id="status" class="status" data-state="idle"><span class="dot"></span><span id="statusText">Ожидание подключения</span></div>
+    </div>
   </header>
   <main>
+    <section class="auth-panel" id="authPanel" aria-label="Аккаунт CleanStream" hidden>
+      <div class="auth-top">
+        <span class="auth-title" id="authTitle">Аккаунт CleanStream</span>
+        <div class="auth-tabs" role="group" aria-label="Действие с аккаунтом">
+          <button type="button" id="registerTab" aria-pressed="true">Регистрация</button>
+          <button type="button" id="loginTab" aria-pressed="false">Вход</button>
+        </div>
+      </div>
+      <form id="authForm" novalidate>
+        <div class="auth-fields">
+          <label>Email
+            <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" required>
+          </label>
+          <label>Пароль
+            <input id="authPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Минимум 8 символов" required>
+          </label>
+        </div>
+        <div class="auth-actions">
+          <button class="primary" id="authSubmit" type="submit">Создать аккаунт</button>
+          <span class="auth-note">При регистрации на почту придёт ссылка для подтверждения.</span>
+        </div>
+      </form>
+      <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
+    </section>
     <section class="watch-layout" aria-label="Трансляция и чат">
       <section class="stage" id="stage" aria-label="Видеоплеер CleanStream">
         <video id="video" autoplay playsinline muted></video>
@@ -424,5 +472,135 @@
   });
 })();
 </script>
+
+<script type="module">
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+  const SUPABASE_URL = 'https://dnyguanqgvpskwhndlkq.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_fFMB0mgmYki40KsM-BulcQ__duYSj3z';
+  const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+  });
+
+  const byId = (id) => document.getElementById(id);
+  const panel = byId('authPanel');
+  const emailInput = byId('authEmail');
+  const passwordInput = byId('authPassword');
+  const submitButton = byId('authSubmit');
+  const message = byId('authMessage');
+  let authMode = 'register';
+  let busy = false;
+
+  function showMessage(text, kind = '') {
+    message.textContent = text;
+    message.dataset.kind = kind;
+  }
+  function setMode(mode) {
+    authMode = mode;
+    const registering = mode === 'register';
+    byId('registerTab').setAttribute('aria-pressed', String(registering));
+    byId('loginTab').setAttribute('aria-pressed', String(!registering));
+    byId('authTitle').textContent = registering ? 'Создание аккаунта' : 'Вход в CleanStream';
+    submitButton.textContent = registering ? 'Создать аккаунт' : 'Войти';
+    passwordInput.autocomplete = registering ? 'new-password' : 'current-password';
+    showMessage('');
+  }
+  function setBusy(value) {
+    busy = value;
+    submitButton.disabled = value;
+    byId('registerTab').disabled = value;
+    byId('loginTab').disabled = value;
+    submitButton.textContent = value ? 'Подождите…' : (authMode === 'register' ? 'Создать аккаунт' : 'Войти');
+  }
+  function renderSession(session) {
+    const user = session?.user;
+    byId('accountEmail').hidden = !user;
+    byId('accountEmail').textContent = user?.email || '';
+    byId('logoutBtn').hidden = !user;
+    byId('accountToggle').textContent = user ? 'Аккаунт' : 'Войти / регистрация';
+    if (user) {
+      showMessage(`Вы вошли как ${user.email}.`, 'success');
+      panel.hidden = true;
+    }
+  }
+
+  byId('accountToggle').addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) emailInput.focus();
+  });
+  byId('registerTab').addEventListener('click', () => setMode('register'));
+  byId('loginTab').addEventListener('click', () => setMode('login'));
+
+  byId('authForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+    if (!email || !emailInput.checkValidity()) {
+      showMessage('Укажи корректный email.', 'error');
+      emailInput.focus();
+      return;
+    }
+    if (password.length < 8) {
+      showMessage('Пароль должен содержать не менее 8 символов.', 'error');
+      passwordInput.focus();
+      return;
+    }
+
+    setBusy(true);
+    showMessage(authMode === 'register' ? 'Создаём аккаунт…' : 'Выполняем вход…');
+    try {
+      if (authMode === 'register') {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: window.location.href }
+        });
+        if (error) throw error;
+        if (data.session) {
+          renderSession(data.session);
+        } else {
+          showMessage('Аккаунт создан. Проверь почту и перейди по ссылке подтверждения. После подтверждения вернись сюда и выполни вход.', 'success');
+          setMode('login');
+          showMessage('Письмо отправлено. Подтверди email по ссылке из письма, затем войди в аккаунт.', 'success');
+        }
+      } else {
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        renderSession(data.session);
+      }
+    } catch (error) {
+      const raw = error?.message || 'Неизвестная ошибка Supabase';
+      const friendly = raw.toLowerCase().includes('email not confirmed')
+        ? 'Email ещё не подтверждён. Открой письмо от Supabase и перейди по ссылке.'
+        : raw.toLowerCase().includes('invalid login credentials')
+          ? 'Неверный email или пароль.'
+          : raw;
+      showMessage(friendly, 'error');
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  byId('logoutBtn').addEventListener('click', async () => {
+    byId('logoutBtn').disabled = true;
+    const { error } = await supabase.auth.signOut();
+    byId('logoutBtn').disabled = false;
+    if (error) {
+      showMessage(`Не удалось выйти: ${error.message}`, 'error');
+      return;
+    }
+    renderSession(null);
+    setMode('login');
+    panel.hidden = true;
+    showMessage('Ты вышел из аккаунта.');
+  });
+
+  supabase.auth.onAuthStateChange((_event, session) => renderSession(session));
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error) showMessage(`Ошибка проверки сессии: ${error.message}`, 'error');
+  renderSession(session);
+</script>
+
 </body>
 </html>
