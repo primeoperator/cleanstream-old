@@ -75,6 +75,25 @@
     .auth-message[data-kind="error"] { color: #ff858b; }
     .auth-actions { display: flex; align-items: center; gap: 9px; margin-top: 11px; }
     .auth-note { color: #666; font-size: 10px; line-height: 1.45; }
+
+    .profile-panel { border: 1px solid #252525; border-radius: 12px; padding: 16px; background: #080808; }
+    .profile-panel[hidden] { display: none; }
+    .profile-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+    .avatar-wrap { width: 58px; height: 58px; flex: 0 0 58px; border: 1px solid #333; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #171717; color: #eee; font-size: 19px; font-weight: 750; }
+    .avatar-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .profile-heading { min-width: 0; }
+    .profile-heading strong { display: block; font-size: 14px; }
+    .profile-heading span { display: block; margin-top: 5px; color: #777; font-size: 11px; overflow-wrap: anywhere; }
+    .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+    .profile-grid .wide { grid-column: 1 / -1; }
+    .profile-actions { display: flex; align-items: center; gap: 10px; margin-top: 13px; flex-wrap: wrap; }
+    .profile-message { min-height: 18px; margin: 10px 0 0; color: #888; font-size: 11px; line-height: 1.5; }
+    .profile-message[data-kind="success"] { color: #9de7b7; }
+    .profile-message[data-kind="error"] { color: #ff858b; }
+    .profile-meta { color: #666; font-size: 10px; margin-top: 12px; }
+    input[type="file"] { height: auto; padding: 9px; }
+    select { width: 100%; height: 39px; border: 1px solid #2b2b2b; border-radius: 8px; padding: 0 11px; background: #101010; color: #eee; font: inherit; font-size: 12px; }
+    select:focus { outline: none; border-color: #777; }
     @media (max-width: 900px) {
       .watch-layout { grid-template-columns: minmax(0, 1fr); }
       .chat-panel { height: 520px; min-height: 420px; }
@@ -94,7 +113,8 @@
       .status { font-size: 11px; }
       .foot { padding: 0 2px 6px; }
       .account-email { max-width: 110px; }
-      .auth-fields { grid-template-columns: 1fr; }
+      .auth-fields, .profile-grid { grid-template-columns: 1fr; }
+      .profile-grid .wide { grid-column: auto; }
       .auth-top { align-items: flex-start; flex-direction: column; }
     }
   </style>
@@ -133,6 +153,38 @@
         </div>
       </form>
       <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="profile-panel" id="profilePanel" aria-label="Мой аккаунт" hidden>
+      <div class="profile-head">
+        <div class="avatar-wrap" id="avatarPreview" aria-label="Аватар пользователя">CS</div>
+        <div class="profile-heading">
+          <strong id="profileNameHeading">Мой аккаунт</strong>
+          <span id="profileEmail">Загрузка профиля…</span>
+        </div>
+      </div>
+      <form id="profileForm">
+        <div class="profile-grid">
+          <label>Отображаемое имя
+            <input id="displayName" type="text" maxlength="40" autocomplete="nickname" placeholder="Как тебя показывать в CleanStream" required>
+          </label>
+          <label>Тип аккаунта
+            <select id="accountType">
+              <option value="viewer">Зритель</option>
+              <option value="streamer">Стример</option>
+            </select>
+          </label>
+          <label class="wide">Аватар (JPG, PNG или WebP · до 2 МБ)
+            <input id="avatarFile" type="file" accept="image/jpeg,image/png,image/webp">
+          </label>
+        </div>
+        <div class="profile-actions">
+          <button class="primary" id="saveProfileBtn" type="submit">Сохранить профиль</button>
+          <button id="cancelAvatarBtn" type="button">Сбросить выбор аватара</button>
+        </div>
+      </form>
+      <p class="profile-message" id="profileMessage" role="status" aria-live="polite"></p>
+      <div class="profile-meta" id="profileMeta"></div>
     </section>
     <section class="watch-layout" aria-label="Трансляция и чат">
       <section class="stage" id="stage" aria-label="Видеоплеер CleanStream">
@@ -484,17 +536,20 @@
 
   const byId = (id) => document.getElementById(id);
   const panel = byId('authPanel');
+  const profilePanel = byId('profilePanel');
   const emailInput = byId('authEmail');
   const passwordInput = byId('authPassword');
   const submitButton = byId('authSubmit');
   const message = byId('authMessage');
+  const profileMessage = byId('profileMessage');
   let authMode = 'register';
   let busy = false;
+  let activeUser = null;
+  let currentProfile = null;
+  let previewObjectUrl = null;
 
-  function showMessage(text, kind = '') {
-    message.textContent = text;
-    message.dataset.kind = kind;
-  }
+  function showMessage(text, kind = '') { message.textContent = text; message.dataset.kind = kind; }
+  function showProfileMessage(text, kind = '') { profileMessage.textContent = text; profileMessage.dataset.kind = kind; }
   function setMode(mode) {
     authMode = mode;
     const registering = mode === 'register';
@@ -506,100 +561,159 @@
     showMessage('');
   }
   function setBusy(value) {
-    busy = value;
-    submitButton.disabled = value;
-    byId('registerTab').disabled = value;
-    byId('loginTab').disabled = value;
+    busy = value; submitButton.disabled = value;
+    byId('registerTab').disabled = value; byId('loginTab').disabled = value;
     submitButton.textContent = value ? 'Подождите…' : (authMode === 'register' ? 'Создать аккаунт' : 'Войти');
   }
-  function renderSession(session) {
-    const user = session?.user;
-    byId('accountEmail').hidden = !user;
-    byId('accountEmail').textContent = user?.email || '';
+  function initials(name, email = '') {
+    const source = (name || email || 'CS').trim();
+    const parts = source.split(/\s+/).filter(Boolean);
+    return (parts.length > 1 ? parts[0][0] + parts[1][0] : source.slice(0, 2)).toUpperCase();
+  }
+  function renderAvatar(url, name, email) {
+    const target = byId('avatarPreview'); target.replaceChildren();
+    if (url) {
+      const img = document.createElement('img'); img.src = url; img.alt = 'Аватар';
+      img.onerror = () => { target.textContent = initials(name, email); };
+      target.append(img);
+    } else target.textContent = initials(name, email);
+  }
+  async function ensureProfile(user) {
+    const { data, error } = await supabase.from('profiles')
+      .select('id, display_name, account_type, avatar_url, created_at, updated_at')
+      .eq('id', user.id).maybeSingle();
+    if (error) throw error;
+    if (data) return data;
+    const fallbackName = (user.email || 'user').split('@')[0].slice(0, 40);
+    const { data: created, error: insertError } = await supabase.from('profiles')
+      .insert({ id: user.id, display_name: fallbackName, account_type: 'viewer' })
+      .select('id, display_name, account_type, avatar_url, created_at, updated_at').single();
+    if (insertError) throw insertError;
+    return created;
+  }
+  function fillProfile(profile, user) {
+    currentProfile = profile;
+    byId('displayName').value = profile.display_name || '';
+    byId('accountType').value = profile.account_type || 'viewer';
+    byId('profileNameHeading').textContent = profile.display_name || 'Мой аккаунт';
+    byId('profileEmail').textContent = user.email || '';
+    byId('profileMeta').textContent = `Аккаунт создан: ${new Date(user.created_at).toLocaleDateString('ru-RU')}`;
+    renderAvatar(profile.avatar_url, profile.display_name, user.email);
+  }
+  async function renderSession(session) {
+    const user = session?.user || null; activeUser = user;
+    byId('accountEmail').hidden = !user; byId('accountEmail').textContent = user?.email || '';
     byId('logoutBtn').hidden = !user;
-    byId('accountToggle').textContent = user ? 'Аккаунт' : 'Войти / регистрация';
-    if (user) {
-      showMessage(`Вы вошли как ${user.email}.`, 'success');
-      panel.hidden = true;
+    byId('accountToggle').textContent = user ? 'Мой аккаунт' : 'Войти / регистрация';
+    if (!user) { profilePanel.hidden = true; currentProfile = null; return; }
+    try {
+      const profile = await ensureProfile(user);
+      if (activeUser?.id !== user.id) return;
+      fillProfile(profile, user);
+      if (!panel.hidden) panel.hidden = true;
+    } catch (error) {
+      showProfileMessage(`Не удалось загрузить профиль: ${error.message}. Проверь SQL-настройку profiles в Supabase.`, 'error');
     }
   }
 
   byId('accountToggle').addEventListener('click', () => {
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) emailInput.focus();
+    if (activeUser) { profilePanel.hidden = !profilePanel.hidden; panel.hidden = true; }
+    else { panel.hidden = !panel.hidden; profilePanel.hidden = true; if (!panel.hidden) emailInput.focus(); }
   });
   byId('registerTab').addEventListener('click', () => setMode('register'));
   byId('loginTab').addEventListener('click', () => setMode('login'));
 
   byId('authForm').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (busy) return;
-    const email = emailInput.value.trim();
-    const password = passwordInput.value;
-    if (!email || !emailInput.checkValidity()) {
-      showMessage('Укажи корректный email.', 'error');
-      emailInput.focus();
-      return;
-    }
-    if (password.length < 8) {
-      showMessage('Пароль должен содержать не менее 8 символов.', 'error');
-      passwordInput.focus();
-      return;
-    }
-
-    setBusy(true);
-    showMessage(authMode === 'register' ? 'Создаём аккаунт…' : 'Выполняем вход…');
+    event.preventDefault(); if (busy) return;
+    const email = emailInput.value.trim(), password = passwordInput.value;
+    if (!email || !emailInput.checkValidity()) { showMessage('Укажи корректный email.', 'error'); emailInput.focus(); return; }
+    if (password.length < 8) { showMessage('Пароль должен содержать не менее 8 символов.', 'error'); passwordInput.focus(); return; }
+    setBusy(true); showMessage(authMode === 'register' ? 'Создаём аккаунт…' : 'Выполняем вход…');
     try {
       if (authMode === 'register') {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: window.location.href }
-        });
+        const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.href } });
         if (error) throw error;
-        if (data.session) {
-          renderSession(data.session);
-        } else {
-          showMessage('Аккаунт создан. Проверь почту и перейди по ссылке подтверждения. После подтверждения вернись сюда и выполни вход.', 'success');
-          setMode('login');
-          showMessage('Письмо отправлено. Подтверди email по ссылке из письма, затем войди в аккаунт.', 'success');
-        }
+        if (data.session) { await renderSession(data.session); showMessage('Аккаунт создан. Добро пожаловать в CleanStream.', 'success'); }
+        else { setMode('login'); showMessage('Письмо отправлено. Подтверди email по ссылке из письма, затем войди в аккаунт.', 'success'); }
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        renderSession(data.session);
+        await renderSession(data.session); panel.hidden = true;
       }
     } catch (error) {
       const raw = error?.message || 'Неизвестная ошибка Supabase';
-      const friendly = raw.toLowerCase().includes('email not confirmed')
-        ? 'Email ещё не подтверждён. Открой письмо от Supabase и перейди по ссылке.'
-        : raw.toLowerCase().includes('invalid login credentials')
-          ? 'Неверный email или пароль.'
-          : raw;
+      const friendly = raw.toLowerCase().includes('email not confirmed') ? 'Email ещё не подтверждён. Открой письмо от Supabase и перейди по ссылке.'
+        : raw.toLowerCase().includes('invalid login credentials') ? 'Неверный email или пароль.' : raw;
       showMessage(friendly, 'error');
-    } finally {
-      setBusy(false);
+    } finally { setBusy(false); }
+  });
+
+  byId('profileForm').addEventListener('submit', async (event) => {
+    event.preventDefault(); if (!activeUser || !currentProfile) return;
+    const saveButton = byId('saveProfileBtn');
+    const displayName = byId('displayName').value.trim(), accountType = byId('accountType').value;
+    const file = byId('avatarFile').files?.[0] || null;
+    if (!displayName) { showProfileMessage('Укажи отображаемое имя.', 'error'); byId('displayName').focus(); return; }
+    if (displayName.length > 40) { showProfileMessage('Имя должно быть не длиннее 40 символов.', 'error'); return; }
+    if (!['viewer', 'streamer'].includes(accountType)) { showProfileMessage('Выбери корректный тип аккаунта.', 'error'); return; }
+    if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024)) {
+      showProfileMessage('Выбери JPG, PNG или WebP размером до 2 МБ.', 'error'); return;
     }
+    saveButton.disabled = true; showProfileMessage('Сохраняем профиль…');
+    try {
+      let avatarUrl = currentProfile.avatar_url || null;
+      if (file) {
+        const { data: uploadData, error: uploadError } = await supabase.storage.from('avatars')
+          .upload(`${activeUser.id}/avatar`, file, { upsert: true, contentType: file.type, cacheControl: '3600' });
+        if (uploadError) throw uploadError;
+        const { data: publicData } = supabase.storage.from('avatars').getPublicUrl(uploadData.path);
+        avatarUrl = `${publicData.publicUrl}?v=${Date.now()}`;
+      }
+      const { data, error } = await supabase.from('profiles').update({
+        display_name: displayName, account_type: accountType, avatar_url: avatarUrl, updated_at: new Date().toISOString()
+      }).eq('id', activeUser.id)
+        .select('id, display_name, account_type, avatar_url, created_at, updated_at').single();
+      if (error) throw error;
+      fillProfile(data, activeUser); byId('avatarFile').value = '';
+      showProfileMessage('Профиль сохранён.', 'success');
+    } catch (error) { showProfileMessage(`Не удалось сохранить профиль: ${error.message}`, 'error'); }
+    finally { saveButton.disabled = false; }
+  });
+
+  byId('avatarFile').addEventListener('change', () => {
+    const file = byId('avatarFile').files?.[0]; if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      showProfileMessage('Выбери JPG, PNG или WebP размером до 2 МБ.', 'error'); byId('avatarFile').value = ''; return;
+    }
+    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = URL.createObjectURL(file);
+    renderAvatar(previewObjectUrl, byId('displayName').value, activeUser?.email);
+  });
+  byId('displayName').addEventListener('input', () => {
+    if (!byId('avatarFile').files?.length) renderAvatar(currentProfile?.avatar_url, byId('displayName').value, activeUser?.email);
+    byId('profileNameHeading').textContent = byId('displayName').value.trim() || 'Мой аккаунт';
+  });
+  byId('cancelAvatarBtn').addEventListener('click', () => {
+    byId('avatarFile').value = '';
+    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = null;
+    if (currentProfile) renderAvatar(currentProfile.avatar_url, currentProfile.display_name, activeUser?.email);
+    showProfileMessage('Выбор нового аватара сброшен.');
   });
 
   byId('logoutBtn').addEventListener('click', async () => {
     byId('logoutBtn').disabled = true;
     const { error } = await supabase.auth.signOut();
     byId('logoutBtn').disabled = false;
-    if (error) {
-      showMessage(`Не удалось выйти: ${error.message}`, 'error');
-      return;
-    }
-    renderSession(null);
-    setMode('login');
-    panel.hidden = true;
+    if (error) { showMessage(`Не удалось выйти: ${error.message}`, 'error'); return; }
+    renderSession(null); setMode('login'); panel.hidden = true; profilePanel.hidden = true;
     showMessage('Ты вышел из аккаунта.');
   });
 
-  supabase.auth.onAuthStateChange((_event, session) => renderSession(session));
+  supabase.auth.onAuthStateChange((_event, session) => { void renderSession(session); });
   const { data: { session }, error } = await supabase.auth.getSession();
   if (error) showMessage(`Ошибка проверки сессии: ${error.message}`, 'error');
-  renderSession(session);
+  await renderSession(session);
 </script>
 
 </body>
